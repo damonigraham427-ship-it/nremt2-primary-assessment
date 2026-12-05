@@ -5,17 +5,20 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>NREMT #2 — Primary Assessment</title>
 <style>
-body { font-family: Arial, Helvetica, sans-serif; line-height: 1.6; color: #111; background: #fff; max-width: 900px; margin: 0 auto; padding: 20px; }
-header { border-bottom: 2px solid #111; padding-bottom: 16px; margin-bottom: 24px; }
-h1 { font-size: 28px; margin: 0 0 12px; }
-nav a { display: inline-block; margin: 4px 12px 4px 0; color: #0969da; }
-a { color: #0969da; }
-#count { font-weight: bold; margin: 16px 0; }
-.entry { border: 1px solid #ccc; border-radius: 6px; padding: 16px; margin: 16px 0; }
-.entry h2 { margin: 0 0 8px; font-size: 20px; }
-.entry p { margin: 6px 0; }
-.label { font-weight: bold; }
-#status { color: #555; }
+body{font-family:Arial,Helvetica,sans-serif;line-height:1.6;color:#111;background:#fff;max-width:900px;margin:0 auto;padding:20px;}
+header{border-bottom:2px solid #111;padding-bottom:16px;margin-bottom:24px;}
+h1{font-size:28px;margin:0 0 12px;}
+nav a{display:inline-block;margin:4px 12px 4px 0;color:#0969da;}
+a{color:#0969da;}
+#count{font-weight:bold;margin:16px 0;}
+#status{color:#555;}
+.q{border:1px solid #ccc;border-radius:6px;padding:16px;margin:16px 0;}
+.q p.stem{margin:0 0 10px;}
+.q ul.choices{list-style:none;margin:0 0 12px;padding:0;}
+.q ul.choices li{margin:4px 0;}
+.q details{border-top:1px solid #ddd;padding-top:10px;}
+.q summary{cursor:pointer;font-weight:bold;color:#0969da;}
+.q details p{margin:8px 0 0;}
 </style>
 </head>
 <body>
@@ -24,60 +27,72 @@ a { color: #0969da; }
 <nav>
 <a href="https://study.pocketprep.com/quiz/bxnAivhBIT">Pocket Prep review page</a>
 <a href="https://study.pocketprep.com/quiz/hp08PCCUok">Pocket Prep review page</a>
-<a href="https://study.pocketprep.com/quiz/n6NBEoncCp">Pocket Prep review page</a>
+<a href="https://study.pocketprep.com/quiz/n6NBEncCjp">Pocket Prep review page</a>
 <a href="https://damonigraham427-ship-it.github.io/exams/exams.html">&larr; Exams</a>
 </nav>
 </header>
 <main>
 <p id="count"></p>
-<p id="status">Loading entries&hellip;</p>
-<div id="entries"></div>
+<p id="status">Loading questions&hellip;</p>
+<div id="questions"></div>
 </main>
 <script>
-fetch('data.md')
-  .then(function (r) { if (!r.ok) throw new Error('Could not load data.md'); return r.text(); })
-  .then(function (text) {
-    var container = document.getElementById('entries');
-    var count = 0;
-    text.split(/\r?\n/).forEach(function (line) {
-      var m = line.match(/^\s*(\d+)\s*\|\s*Scenario:\s*(.*)$/);
-      if (!m) return;
-      var num = m[1];
-      var rest = m[2];
-      var parts = rest.split(' | ');
-      var scenario = parts[0] || '';
-      var fields = {};
-      parts.slice(1).forEach(function (p) {
-        var i = p.indexOf(':');
-        if (i > -1) fields[p.slice(0, i).trim()] = p.slice(i + 1).trim();
-      });
-      var article = document.createElement('article');
-      article.className = 'entry';
-      var h = document.createElement('h2');
-      h.textContent = '#' + num;
-      article.appendChild(h);
-      function add(label, value) {
-        var p = document.createElement('p');
-        var b = document.createElement('span');
-        b.className = 'label';
-        b.textContent = label + ': ';
-        p.appendChild(b);
-        p.appendChild(document.createTextNode(value));
-        article.appendChild(p);
-      }
-      add('Scenario', scenario);
-      if (fields['Tests']) add('Tests', fields['Tests']);
-      if (fields['Correct']) add('Correct', fields['Correct']);
-      if (fields['Point']) add('Point', fields['Point']);
-      container.appendChild(article);
-      count++;
-    });
-    document.getElementById('count').textContent = count + ' entries';
-    document.getElementById('status').textContent = '';
-  })
-  .catch(function (err) {
-    document.getElementById('status').textContent = 'Could not load entries: ' + err.message;
-  });
+fetch('questions.md')
+.then(function(r){if(!r.ok)throw new Error('Could not load questions.md');return r.text();})
+.then(function(text){
+var container=document.getElementById('questions');
+var countEl=document.getElementById('count');
+var status=document.getElementById('status');
+var count=0;
+text.split(/\r?\n\s*\r?\n/).forEach(function(rawBlock){
+var block=rawBlock.trim();
+if(!/^Q\d+\./.test(block))return;
+var lines=block.split(/\r?\n/).map(function(l){return l.trim();}).filter(function(l){return l.length;});
+var choiceStart=-1,answerIndex=-1,pointIndex=-1;
+lines.forEach(function(l,i){
+if(choiceStart<0&&/^A\.\s/.test(l))choiceStart=i;
+if(/^Answer:/.test(l))answerIndex=i;
+if(/^Point:/.test(l))pointIndex=i;
+});
+if(choiceStart<0)return;
+var stemLines=lines.slice(0,choiceStart);
+var numMatch=stemLines[0].match(/^Q(\d+)\./);
+var stem=stemLines.join(' ').replace(/^Q\d+\.\s*/,'');
+var endChoices=answerIndex>=0?answerIndex:(pointIndex>=0?pointIndex:lines.length);
+var choices=[];
+lines.slice(choiceStart,endChoices).forEach(function(l){
+if(/^[A-E]\.\s/.test(l))choices.push(l);
+else if(choices.length)choices[choices.length-1]+=' '+l;
+});
+var answer=answerIndex>=0?lines[answerIndex]:'';
+var point=pointIndex>=0?lines.slice(pointIndex).join(' '):'';
+var article=document.createElement('article');
+article.className='q';
+article.id='q'+(numMatch?numMatch[1]:count+1);
+var stemP=document.createElement('p');
+stemP.className='stem';
+var strong=document.createElement('strong');
+strong.textContent='Q'+(numMatch?numMatch[1]:count+1)+'. '+stem;
+stemP.appendChild(strong);
+article.appendChild(stemP);
+var ul=document.createElement('ul');
+ul.className='choices';
+choices.forEach(function(c){var li=document.createElement('li');li.textContent=c;ul.appendChild(li);});
+article.appendChild(ul);
+var details=document.createElement('details');
+var summary=document.createElement('summary');
+summary.textContent='Answer';
+details.appendChild(summary);
+if(answer){var ap=document.createElement('p');ap.textContent=answer;details.appendChild(ap);}
+if(point){var pp=document.createElement('p');pp.textContent=point;details.appendChild(pp);}
+article.appendChild(details);
+container.appendChild(article);
+count++;
+});
+countEl.textContent=count+' questions';
+status.textContent=count?'':'No questions found in questions.md.';
+})
+.catch(function(err){document.getElementById('status').textContent='Could not load questions.md.';});
 </script>
 </body>
 </html>
