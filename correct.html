@@ -50,7 +50,7 @@ function saveScroll(){state.scrollY=window.scrollY;try{localStorage.setItem(KEY,
 var restoring=true;
 window.addEventListener('scroll',function(){if(restoring)return;saveScroll();});
 window.addEventListener('beforeunload',saveScroll);
-window.addEventListener('storage',function(e){if(e.key===KEY)location.reload();});
+window.addEventListener('storage',function(e){if(e.key===KEY){state=readStored();location.reload();}});
 fetch('questions.md').then(function(r){return r.text();}).then(function(text){
 var count=0;
 text.split(/\r?\n\s*\r?\n/).forEach(function(rawBlock){
