@@ -24,7 +24,6 @@ a{color:#0969da;}
 <script src="sync.js" defer></script>
 </head>
 <body>
-<div class="sync-bar"><span id="sync-status">Sync: not signed in — saved on this browser only</span><button type="button" id="sync-signin">Sign in to sync</button></div>
 <header>
 <h1>NREMT #2 — Primary Assessment</h1>
 <nav>
@@ -47,7 +46,6 @@ var countEl=document.getElementById('count');
 var statusEl=document.getElementById('status');
 var emptyEl=document.getElementById('empty');
 function updateCount(){var n=container.children.length;countEl.textContent=n?n+' correct answer'+(n===1?'':'s'):'';emptyEl.hidden=n!==0;}
-document.getElementById('sync-signin').addEventListener('click',function(){if(window.NREMT2Sync&&window.NREMT2Sync.signIn)window.NREMT2Sync.signIn();});
 function saveScroll(){state.scrollY=window.scrollY;try{localStorage.setItem(KEY,JSON.stringify(state));}catch(e){}}
 var restoring=true;
 window.addEventListener('scroll',function(){if(restoring)return;saveScroll();});
