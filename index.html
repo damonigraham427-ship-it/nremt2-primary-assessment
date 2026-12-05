@@ -1,0 +1,83 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>NREMT #2 — Primary Assessment</title>
+<style>
+body { font-family: Arial, Helvetica, sans-serif; line-height: 1.6; color: #111; background: #fff; max-width: 900px; margin: 0 auto; padding: 20px; }
+header { border-bottom: 2px solid #111; padding-bottom: 16px; margin-bottom: 24px; }
+h1 { font-size: 28px; margin: 0 0 12px; }
+nav a { display: inline-block; margin: 4px 12px 4px 0; color: #0969da; }
+a { color: #0969da; }
+#count { font-weight: bold; margin: 16px 0; }
+.entry { border: 1px solid #ccc; border-radius: 6px; padding: 16px; margin: 16px 0; }
+.entry h2 { margin: 0 0 8px; font-size: 20px; }
+.entry p { margin: 6px 0; }
+.label { font-weight: bold; }
+#status { color: #555; }
+</style>
+</head>
+<body>
+<header>
+<h1>NREMT #2 — Primary Assessment</h1>
+<nav>
+<a href="https://study.pocketprep.com/quiz/bxnAivhBIT">Pocket Prep review page</a>
+<a href="https://study.pocketprep.com/quiz/hp08PCCUok">Pocket Prep review page</a>
+<a href="https://study.pocketprep.com/quiz/n6NBEoncCp">Pocket Prep review page</a>
+<a href="https://damonigraham427-ship-it.github.io/exams/exams.html">&larr; Exams</a>
+</nav>
+</header>
+<main>
+<p id="count"></p>
+<p id="status">Loading entries&hellip;</p>
+<div id="entries"></div>
+</main>
+<script>
+fetch('data.md')
+  .then(function (r) { if (!r.ok) throw new Error('Could not load data.md'); return r.text(); })
+  .then(function (text) {
+    var container = document.getElementById('entries');
+    var count = 0;
+    text.split(/\r?\n/).forEach(function (line) {
+      var m = line.match(/^\s*(\d+)\s*\|\s*Scenario:\s*(.*)$/);
+      if (!m) return;
+      var num = m[1];
+      var rest = m[2];
+      var parts = rest.split(' | ');
+      var scenario = parts[0] || '';
+      var fields = {};
+      parts.slice(1).forEach(function (p) {
+        var i = p.indexOf(':');
+        if (i > -1) fields[p.slice(0, i).trim()] = p.slice(i + 1).trim();
+      });
+      var article = document.createElement('article');
+      article.className = 'entry';
+      var h = document.createElement('h2');
+      h.textContent = '#' + num;
+      article.appendChild(h);
+      function add(label, value) {
+        var p = document.createElement('p');
+        var b = document.createElement('span');
+        b.className = 'label';
+        b.textContent = label + ': ';
+        p.appendChild(b);
+        p.appendChild(document.createTextNode(value));
+        article.appendChild(p);
+      }
+      add('Scenario', scenario);
+      if (fields['Tests']) add('Tests', fields['Tests']);
+      if (fields['Correct']) add('Correct', fields['Correct']);
+      if (fields['Point']) add('Point', fields['Point']);
+      container.appendChild(article);
+      count++;
+    });
+    document.getElementById('count').textContent = count + ' entries';
+    document.getElementById('status').textContent = '';
+  })
+  .catch(function (err) {
+    document.getElementById('status').textContent = 'Could not load entries: ' + err.message;
+  });
+</script>
+</body>
+</html>
