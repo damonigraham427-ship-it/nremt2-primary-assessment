@@ -30,7 +30,6 @@ a{color:#0969da;}
 <script src="sync.js" defer></script>
 </head>
 <body>
-<div class="sync-bar"><span id="sync-status">Sync: not signed in — saved on this browser only</span><button type="button" id="sync-signin">Sign in to sync</button></div>
 <header>
 <h1>NREMT #2 — Primary Assessment</h1>
 <nav>
@@ -62,7 +61,6 @@ function updateCount(){var n=container.children.length;countEl.textContent=n?n+'
 function apply(num,q,div,btn){var s=rState(num);var buttons=div.querySelectorAll('.choice');buttons.forEach(function(b){var L=b.getAttribute('data-letter');var isPicked=s.picked.indexOf(L)!==-1;b.classList.toggle('selected',isPicked);b.classList.remove('correct','wrong','missed');b.disabled=s.judged;if(s.judged){if(q.correct.indexOf(L)!==-1)b.classList.add('correct');else if(isPicked)b.classList.add('wrong');else if(q.multi)b.classList.add('missed');}});var p=div.querySelector('.point');p.textContent=s.judged?q.point:'';p.style.display=s.judged?'':'none';if(btn){btn.hidden=!(q.multi&&!s.judged);btn.disabled=s.judged||s.picked.length===0;}}
 function afterJudge(num,q,div){var s=rState(num);if(s.correct){div.remove();updateCount();}else{setTimeout(function(){retry[num]={picked:[],judged:false,correct:false};apply(num,q,div,div.querySelector('.check-btn'));},1800);}}
 function checkMulti(num,q,div,btn){var s=rState(num);if(s.judged)return;s.judged=true;s.correct=setsEqual(s.picked,q.correct);writeResult(num,s.picked,true,s.correct);apply(num,q,div,btn);afterJudge(num,q,div);}
-document.getElementById('sync-signin').addEventListener('click',function(){if(window.NREMT2Sync&&window.NREMT2Sync.signIn)window.NREMT2Sync.signIn();});
 function saveScroll(){state.scrollY=window.scrollY;try{localStorage.setItem(KEY,JSON.stringify(state));}catch(e){}}
 var restoring=true;
 window.addEventListener('scroll',function(){if(restoring)return;saveScroll();});
