@@ -39,7 +39,7 @@ a{color:#0969da;}
 .fmt-result.wrong{color:#7f0000;}
 .fmt-answer{margin:10px 0 0;border-top:1px solid #ddd;padding-top:10px;}
 .sync-bar{display:flex;justify-content:space-between;align-items:center;gap:12px;max-width:960px;margin:0 auto .5rem;padding:.5rem .75rem;border:1px solid #ddd;border-radius:8px;background:#f9fafb;font-size:14px;}
-</style>
+.comment-box{margin-top:12px;border:1px solid #ddd;border-radius:8px;padding:10px 12px;background:#f9fafb}.comment-box .comment-label{font-weight:700;display:block;margin-bottom:6px}.comment-box textarea{width:100%;box-sizing:border-box;min-height:64px;padding:8px;font:inherit;border:1px solid #bbb;border-radius:6px;background:#fff;resize:vertical}.comment-box .comment-save-btn{margin-top:8px;padding:6px 12px;cursor:pointer;font:inherit;border:1px solid #222;border-radius:6px;background:#222;color:#fff}.comment-box .comment-saved{margin:8px 0 0;white-space:pre-wrap}</style>
 <script src="sync.js" defer></script>
 </head>
 <body>
@@ -57,7 +57,7 @@ a{color:#0969da;}
 <div id="questions"></div>
 </main>
 <script>
-const KEY='nremt2-state-v2-primary-assessment';
+const KEY='nremt2-state-v2-primary-assessment';var COMMENT_KEY='nremt2-comments-primary-assessment';var COMMENT_PAGE='correct';function readComments(){try{var p=JSON.parse(localStorage.getItem(COMMENT_KEY)||'{}');return (p&&typeof p==='object')?p:{};}catch(e){return {};}}function getComment(num){return readComments()[COMMENT_PAGE+':'+num]||null;}function saveComment(num,text){var all=readComments();var k=COMMENT_PAGE+':'+num;if(!text.trim()){delete all[k];}else{all[k]={text:text,ts:Date.now()};}try{localStorage.setItem(COMMENT_KEY,JSON.stringify(all));}catch(e){}}function beaconComment(num,text,card){try{var stem='';if(card){var s=card.querySelector('.stem');if(s){stem=s.textContent.replace(/^Q\d+\.\s+/,'');}}var body=new URLSearchParams();body.set('entry.219176494','Primary Assessment');body.set('entry.1287257947',COMMENT_PAGE);body.set('entry.1912735562',String(num));body.set('entry.2063218730',stem);body.set('entry.1152892490',text);body.set('entry.1649403813',text.trim()?'save':'delete');fetch('https://docs.google.com/forms/d/e/1FAIpQLScYrlXlf78Ba9O72MuGe3WTfD0zzgCr5krczguU8C_8BpbS9g/formResponse',{method:'POST',mode:'no-cors',headers:{'Content-Type':'application/x-www-form-urlencoded'},body:body.toString()});}catch(e){}}function buildCommentBox(num){var box=document.createElement('div');box.className='comment-box';var lab=document.createElement('label');lab.className='comment-label';lab.textContent='Comment';var ta=document.createElement('textarea');ta.rows=3;ta.placeholder='Add a comment about this question...';ta.setAttribute('aria-label','Comment on Q'+num);var saved=document.createElement('p');saved.className='comment-saved';saved.hidden=true;var btn=document.createElement('button');btn.type='button';btn.className='comment-save-btn';btn.textContent='Save comment';function refresh(){var c=getComment(num);if(c&&c.text){ta.value=c.text;saved.textContent='Saved comment: '+c.text;saved.hidden=false;}else{saved.hidden=true;saved.textContent='';}}btn.addEventListener('click',function(){saveComment(num,ta.value);beaconComment(num,ta.value,box.parentNode);refresh();});box.appendChild(lab);box.appendChild(ta);box.appendChild(btn);box.appendChild(saved);refresh();return box;}
 function readStored(){try{var raw=localStorage.getItem(KEY);if(!raw)return{questions:{},scrollY:0};var parsed=JSON.parse(raw);if(!parsed||typeof parsed!=='object')return{questions:{},scrollY:0};if(!parsed.questions||typeof parsed.questions!=='object')parsed.questions={};return parsed;}catch(e){return{questions:{},scrollY:0};}}
 var state=readStored();
 var container=document.getElementById('questions');
@@ -111,7 +111,7 @@ item.targets.forEach(function(target){var box=document.createElement('div');box.
 }
 var resultEl=document.createElement('p');resultEl.className='fmt-result correct';resultEl.textContent='\u2713 Correct';div.appendChild(resultEl);
 var pointEl=document.createElement('p');pointEl.className='point';pointEl.textContent=item.point;div.appendChild(pointEl);
-return div;
+div.appendChild(buildCommentBox(item.num));return div;
 }
 fetch('questions.md').then(function(r){return r.text();}).then(function(text){
 var count=0;
@@ -143,7 +143,7 @@ var stemEl=document.createElement('p');stemEl.className='stem';stemEl.textConten
 var choicesEl=document.createElement('div');choicesEl.className='choices';div.appendChild(choicesEl);
 choices.forEach(function(c){var letter=c.charAt(0);var b=document.createElement('button');b.type='button';b.className='choice';b.disabled=true;if(correctLetters.indexOf(letter)!==-1)b.classList.add('correct');b.textContent=c;choicesEl.appendChild(b);});
 var pointEl=document.createElement('p');pointEl.className='point';pointEl.textContent=point;div.appendChild(pointEl);
-container.appendChild(div);
+div.appendChild(buildCommentBox(num));container.appendChild(div);
 });
 statusEl.textContent='';
 if(state.scrollY)window.scrollTo(0,state.scrollY);
