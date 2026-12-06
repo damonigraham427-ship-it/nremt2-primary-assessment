@@ -60,11 +60,7 @@ a{color:#0969da;}
 <main>
 <p id="progress">Answered: 0 of 489</p>
 <button id="reset-test" type="button">Reset test</button>
-<div id="reset-box" hidden style="border:1px solid #c62828;border-radius:6px;padding:16px;margin:12px 0;">
-<p><strong>Reset test?</strong> This clears all saved answers on this device.</p>
-<button id="reset-yes" type="button">Yes, reset test</button>
-<button id="reset-no" type="button">Cancel</button>
-</div>
+<div id="reset-box" hidden style="border:1px solid #c62828;border-radius:6px;padding:16px;margin:12px 0;">Reset this test? All your saved answers for this subject will be cleared. <button id="reset-yes" type="button">Reset test</button> <button id="reset-no" type="button">Cancel</button></div>
 <p id="count"></p>
 <p id="status">Loading questions&hellip;</p>
 <div id="questions"></div>
@@ -72,19 +68,22 @@ a{color:#0969da;}
 <script src="sync.js?v=1"></script>
 <script>
 (function(){
+if('scrollRestoration' in history)history.scrollRestoration='manual';
 var KEY='nremt2-state-v2-primary-assessment';
 var container=document.getElementById('questions');
 var statusEl=document.getElementById('status');
 var countEl=document.getElementById('count');
 var progressEl=document.getElementById('progress');
 var state={questions:{},scrollY:0};
-var restoring=false;
+var restoring=true;
 function readStored(){try{var raw=localStorage.getItem(KEY);if(!raw)return{questions:{},scrollY:0};var s=JSON.parse(raw);if(!s||typeof s!=='object')return{questions:{},scrollY:0};if(!s.questions||typeof s.questions!=='object')s.questions={};if(typeof s.scrollY!=='number')s.scrollY=0;return s;}catch(e){return{questions:{},scrollY:0};}}
 function betterQuestion(mine,theirs){if(!theirs)return mine;if(!mine)return theirs;if(theirs.judged&&!mine.judged)return theirs;if(mine.judged&&theirs.judged){if(mine.correct&&!theirs.correct)return mine;if(theirs.correct&&!mine.correct)return theirs;}return mine;}
-function save(){try{var stored=readStored();var merged={questions:{},scrollY:state.scrollY};var keys=new Set(Object.keys(stored.questions).concat(Object.keys(state.questions)));keys.forEach(function(k){merged.questions[k]=betterQuestion(state.questions[k],stored.questions[k]);});localStorage.setItem(KEY,JSON.stringify(merged));}catch(e){}}
+var scrollTouched=false;
+function save(){try{var stored=readStored();var storedQuestions=(stored&&stored.questions&&typeof stored.questions==='object')?stored.questions:{};var merged={questions:{},scrollY:state.scrollY};var allKeys={};Object.keys(storedQuestions).forEach(function(k){allKeys[k]=true;});Object.keys(state.questions).forEach(function(k){allKeys[k]=true;});Object.keys(allKeys).forEach(function(k){var m=betterQuestion(state.questions[k],storedQuestions[k]);if(m){merged.questions[k]=m;}});if(stored&&!scrollTouched&&typeof stored.scrollY==='number'){merged.scrollY=stored.scrollY;}Object.keys(merged.questions).forEach(function(k){state.questions[k]=merged.questions[k];});state.scrollY=merged.scrollY;localStorage.setItem(KEY,JSON.stringify(merged));}catch(e){}}
 function qState(n){if(!state.questions[n])state.questions[n]={picked:[],judged:false,correct:false};return state.questions[n];}
 function setsEqual(a,b){if(a.length!==b.length)return false;var s=new Set(a);return b.every(function(x){return s.has(x);});}
-function updateProgress(){var answered=0;Object.keys(state.questions).forEach(function(k){var q=state.questions[k];if(q&&q.judged)answered++;});var total=489;try{var stored=readStored();Object.keys(stored.questions).forEach(function(k){var q=stored.questions[k];if(q&&q.judged&&!state.questions[k])answered++;});}catch(e){}progressEl.textContent='Answered: '+answered+' of '+total;}
+var total=489;
+function updateProgress(){var n=0;Object.keys(state.questions).forEach(function(k){if(!/^\d+$/.test(k))return;if(state.questions[k]&&state.questions[k].judged)n++;});progressEl.textContent='Answered: '+n+' of '+total;}
 function parseFormat(fm,lines){var m=fm.match(/^Q(\d+)\.\s*\[(OPTIONS TABLE|BUILD LIST|DRAG AND DROP - LABEL|DRAG AND DROP)\]\s*(.*)$/);var num=parseInt(m[1],10);var type=m[2];var stem=m[3]||'';var item={num:num,kind:type==='OPTIONS TABLE'?'ot':type==='BUILD LIST'?'bl':type==='DRAG AND DROP - LABEL'?'label':'dd',stem:stem,rows:[],options:[],answer:[],cols:[],targets:[],point:''};var mode=null;lines.forEach(function(line){var t=line.trim();if(!t)return;if(t.indexOf('Point:')===0){item.point=t;return;}if(item.point){item.point+=' '+t;return;}if(t.indexOf('Columns:')===0){item.cols=t.slice(8).split('|').map(function(s){return s.trim();});return;}if(t.indexOf('Targets:')===0){item.targets=t.slice(8).split('|').map(function(s){return s.trim();});return;}if(t.indexOf('Labels:')===0){item.cols=t.slice(7).split('|').map(function(s){return s.trim();});return;}if(t==='Options:'){mode='options';return;}if(t==='Answer order:'){mode='answer';return;}if(mode==='options'&&t.charAt(0)==='-'){item.options.push(t.slice(1).trim());return;}if(mode==='answer'){var am=t.match(/^\d+[.)]\s*(.*)$/);if(am){item.answer.push(am[1].trim());return;}}if(t.charAt(0)==='-'&&t.indexOf('=>')>-1){var parts=t.slice(1).split('=>');item.rows.push({text:parts[0].trim(),answer:parts.slice(1).join('=>').trim()});return;}if(item.cols.length||item.targets.length||item.options.length||item.rows.length||mode){item.stem+=' '+t;}else{item.stem+=' '+t;}});if(item.kind==='bl'){item.rows=item.options.map(function(o){return{text:o,answer:''};});}return item;}
 function fmtPicks(item,s){var p=(s&&Array.isArray(s.picked))?s.picked.slice():[];var n=item.kind==='bl'?item.options.length:item.rows.length;while(p.length<n)p.push('');return p.slice(0,n);}
 function fmtComplete(item,p){if(item.kind==='bl')return p.length===item.options.length;return p.every(function(x){return !!x;});}
@@ -237,9 +236,10 @@ var resetYes=document.getElementById('reset-yes');
 var resetNo=document.getElementById('reset-no');
 resetBtn.addEventListener('click',function(){resetBox.hidden=false;});
 resetNo.addEventListener('click',function(){resetBox.hidden=true;});
-resetYes.addEventListener('click',function(){try{localStorage.removeItem(KEY);}catch(e){}resetBox.hidden=true;setTimeout(function(){location.reload();},200);});
-function saveScroll(){state.scrollY=window.scrollY;try{localStorage.setItem(KEY,JSON.stringify(state));}catch(e){}}
-window.addEventListener('scroll',function(){if(!restoring)saveScroll();});
+resetYes.addEventListener('click',function(){state.questions={};state.scrollY=0;try{localStorage.setItem(KEY,JSON.stringify({questions:{},scrollY:0}));}catch(e){}setTimeout(function(){location.reload();},2000);});
+function saveScroll(){if(restoring)return;state.scrollY=window.scrollY||window.pageYOffset||0;save();}
+var scrollTimer=null;
+window.addEventListener('scroll',function(){scrollTouched=true;if(scrollTimer)clearTimeout(scrollTimer);scrollTimer=setTimeout(saveScroll,150);},{passive:true});
 window.addEventListener('beforeunload',saveScroll);
 window.addEventListener('storage',function(e){if(e.key!==KEY)return;try{var incoming=JSON.parse(e.newValue||'{}');if(!incoming||typeof incoming!=='object')return;var merged={questions:{},scrollY:incoming.scrollY||0};var keys=new Set(Object.keys(state.questions).concat(Object.keys(incoming.questions||{})));keys.forEach(function(k){merged.questions[k]=betterQuestion(state.questions[k],(incoming.questions||{})[k]);});state=merged;updateProgress();}catch(err){}});
 })();
