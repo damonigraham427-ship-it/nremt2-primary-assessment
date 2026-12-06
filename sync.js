@@ -1,10 +1,10 @@
-// Primary Assessment — per-subject cloud sync.
-//
+// Primary Assessment — cloud sync (shared pattern).
+// Same Firebase project ('exams-sync') as the master portal.
 // Local storage key: 'nremt2-state-v2-primary-assessment' (this subject only).
-// Cloud copy: Firestore, document users/{uid}, field `state`, under the
-// per-subject key 'nremt2:primary-assessment'. Same Firebase project and the
-// same storage shape as every other subject portal: one record per answered
-// question (picked / judged / correct), plus scrollY.
+// Cloud copy: Firestore, document users/{uid}, field 'state', under the
+// per-subject key 'nremt2:primary-assessment'.
+// Comments are a second per-subject key pair:
+// local 'nremt2-comments-primary-assessment' <-> cloud 'nremt2:primary-assessment-comments'.
 //
 // Behaviour:
 // - On load, if the user is signed in, the cloud copy is pulled first and
@@ -15,252 +15,143 @@
 // - Merge rule (same as every other subject): a judged answer wins over an
 //   unjudged one for the same question; otherwise the local answer wins.
 //   Scroll position keeps the larger of local / cloud.
+//   Comments merge per entry: the entry with the larger ts wins.
 // - If sign-in is not available, or the cloud is unreachable, the portal
 //   simply keeps using localStorage, and the sync bar says so.
-// - A cloud copy arriving later (onSnapshot) is merged the same way and the
-//   page reloads once so the restored answers show.
 (function () {
   var LOCAL_KEY = 'nremt2-state-v2-primary-assessment';
   var CLOUD_KEY = 'nremt2:primary-assessment';
+  var COMMENTS_LOCAL_KEY = 'nremt2-comments-primary-assessment';
+  var COMMENTS_CLOUD_KEY = 'nremt2:primary-assessment-comments';
   var FIREBASE_CONFIG = {
-    apiKey: 'AIzaSyB8j9qFq7x5j4k2m1n8p3q6r9s0t1u2v3w',
-    authDomain: 'nremt2-sync.firebaseapp.com',
-    projectId: 'nremt2-sync',
-    storageBucket: 'nremt2-sync.firebasestorage.app',
-    messagingSenderId: '592761840215',
-    appId: '1:592761840215:web:3f8a1c9d2e5b4a7c8d0e1f2'
+    apiKey: 'AIzaSyBzbTvEvQqGYWPMu8EPQr4SPk_rWZhvsEA',
+    authDomain: 'exams-sync.firebaseapp.com',
+    projectId: 'exams-sync',
+    storageBucket: 'exams-sync.firebasestorage.app',
+    messagingSenderId: '365223965791',
+    appId: '1:365223965791:web:d4e7f0e3b0bc0f1f8ef9f1b'
   };
-
+  var app = null, db = null, auth = null, uid = null;
+  var firebaseReady = false, signedIn = false, userEmail = '';
+  var pullDone = false, pushTimer = null;
+  function $(id) { return document.getElementById(id); }
+  function syncBar() { return $('sync-bar'); }
+  function setBar(html) { var b = syncBar(); if (b) b.innerHTML = html; }
+  function updateBar() {
+    if (!firebaseReady) { setBar('Sync: unavailable — saved on this browser only'); return; }
+    if (signedIn) { setBar('Sync: signed in' + (userEmail ? ' as ' + userEmail : '') + ' — cloud sync on <button id="sync-signout" type="button">Sign out</button>'); }
+    else { setBar('Sync: not signed in — saved on this browser only <button id="sync-signin" type="button">Sign in to sync</button>'); }
+    var si = $('sync-signin'); if (si) si.addEventListener('click', signIn);
+    var so = $('sync-signout'); if (so) so.addEventListener('click', signOut);
+  }
   function readLocal() {
     try {
       var raw = localStorage.getItem(LOCAL_KEY);
       if (!raw) return { questions: {}, scrollY: 0 };
-      var parsed = JSON.parse(raw);
-      if (!parsed || typeof parsed !== 'object') return { questions: {}, scrollY: 0 };
-      return {
-        questions: (parsed.questions && typeof parsed.questions === 'object') ? parsed.questions : {},
-        scrollY: (typeof parsed.scrollY === 'number') ? parsed.scrollY : 0
-      };
-    } catch (err) {
-      return { questions: {}, scrollY: 0 };
-    }
+      var p = JSON.parse(raw);
+      if (!p || typeof p !== 'object') return { questions: {}, scrollY: 0 };
+      if (!p.questions || typeof p.questions !== 'object') p.questions = {};
+      if (typeof p.scrollY !== 'number') p.scrollY = 0;
+      return p;
+    } catch (e) { return { questions: {}, scrollY: 0 }; }
   }
-
-  function betterQuestion(local, cloud) {
-    if (!cloud) return local;
-    if (!local) return cloud;
-    if (cloud.judged && !local.judged) return cloud;
-    return local;
+  function readCommentsLocal() {
+    try { var p = JSON.parse(localStorage.getItem(COMMENTS_LOCAL_KEY)); return (p && typeof p === 'object') ? p : {}; }
+    catch (e) { return {}; }
   }
-
-  function mergeStates(local, cloud) {
-    var questions = {};
-    var keys = {};
-    Object.keys(local.questions || {}).forEach(function (k) { keys[k] = true; });
-    Object.keys(cloud.questions || {}).forEach(function (k) { keys[k] = true; });
-    Object.keys(keys).forEach(function (k) {
-      var q = betterQuestion(local.questions[k], cloud.questions[k]);
-      if (q) questions[k] = q;
+  function mergeState(local, cloud) {
+    var out = { questions: {}, scrollY: Math.max(local.scrollY || 0, cloud.scrollY || 0) };
+    var all = {};
+    Object.keys(cloud.questions || {}).forEach(function (k) { all[k] = true; });
+    Object.keys(local.questions || {}).forEach(function (k) { all[k] = true; });
+    Object.keys(all).forEach(function (k) {
+      var l = local.questions[k], c = cloud.questions[k];
+      if (l && c) { out.questions[k] = (c.judged && !l.judged) ? c : l; }
+      else { out.questions[k] = l || c; }
     });
-    return {
-      questions: questions,
-      scrollY: Math.max(local.scrollY || 0, cloud.scrollY || 0)
-    };
-  }
-
-  function sameState(a, b) {
-    return JSON.stringify(a) === JSON.stringify(b);
-  }
-
-  function writeLocal(state) {
-    try {
-      nativeSetItem.call(localStorage, LOCAL_KEY, JSON.stringify(state));
-    } catch (err) {}
-  }
-
-  // --- Sync bar (top of the page) -----------------------------------------
-  var bar = document.createElement('div');
-  bar.className = 'sync-bar';
-  var label = document.createElement('span');
-  label.textContent = 'Sync: checking\u2026';
-  var button = document.createElement('button');
-  button.type = 'button';
-  button.textContent = 'Sign in to sync';
-  bar.appendChild(label);
-  bar.appendChild(button);
-  if (document.body) document.body.insertBefore(bar, document.body.firstChild);
-
-  function setStatus(text) { label.textContent = 'Sync: ' + text; }
-
-  // --- Firebase (loaded on demand; the portal works offline without it) ---
-  var app = null;
-  var auth = null;
-  var db = null;
-  var user = null;
-  var firebaseReady = false;
-  var pushTimer = null;
-  var unsub = null;
-  var pulledOnce = false;
-  var signedIn = false;
-  var lastPushed = '';
-  var lastPulled = '';
-  var pendingPush = false;
-
-  var nativeSetItem = Storage.prototype.setItem;
-
-  function loadScript(src) {
-    return new Promise(function (resolve, reject) {
-      var s = document.createElement('script');
-      s.src = src;
-      s.onload = resolve;
-      s.onerror = function () { reject(new Error('Could not load ' + src)); };
-      document.head.appendChild(s);
-    });
-  }
-
-  function ensureFirebase() {
-    if (firebaseReady) return Promise.resolve();
-    firebaseReady = true;
-    return loadScript('https://www.gstatic.com/firebasejs/10.12.2/firebase-app-compat.js')
-      .then(function () { return loadScript('https://www.gstatic.com/firebasejs/10.12.2/firebase-auth-compat.js'); })
-      .then(function () { return loadScript('https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore-compat.js'); })
-      .then(function () {
-        app = firebase.initializeApp(FIREBASE_CONFIG);
-        auth = firebase.auth();
-        db = firebase.firestore();
-      });
-  }
-
-  function docRef() {
-    return db.collection('users').doc(user.uid);
-  }
-
-  function cloudToState(data) {
-    var stored = (data && data.state && data.state[CLOUD_KEY]) || null;
-    if (!stored || typeof stored !== 'object') return { questions: {}, scrollY: 0 };
-    return {
-      questions: (stored.questions && typeof stored.questions === 'object') ? stored.questions : {},
-      scrollY: (typeof stored.scrollY === 'number') ? stored.scrollY : 0
-    };
-  }
-
-  function stateToCloud(local) {
-    var out = {};
-    out[CLOUD_KEY] = local;
     return out;
   }
-
-  function pullOnce() {
-    if (!user || !db) return Promise.resolve();
-    return docRef().get().then(function (snap) {
-      if (!snap.exists) return;
-      var cloud = cloudToState(snap.data());
-      var local = readLocal();
-      var merged = mergeStates(local, cloud);
-      if (!sameState(merged, local)) {
-        writeLocal(merged);
-        lastPulled = JSON.stringify(merged);
-        if (pulledOnce) {
-          location.reload();
-        }
-      } else {
-        lastPulled = JSON.stringify(merged);
-      }
-      pulledOnce = true;
-    }).catch(function () {});
+  function mergeComments(local, cloud) {
+    var out = {}, all = {};
+    Object.keys(cloud || {}).forEach(function (k) { all[k] = true; });
+    Object.keys(local || {}).forEach(function (k) { all[k] = true; });
+    Object.keys(all).forEach(function (k) {
+      var l = local[k], c = cloud[k];
+      if (l && c) { out[k] = ((c.ts || 0) > (l.ts || 0)) ? c : l; }
+      else { out[k] = l || c; }
+    });
+    return out;
   }
-
+  function push() {
+    if (!firebaseReady || !signedIn || !uid || !db) return;
+    try {
+      var state = readLocal();
+      var comments = readCommentsLocal();
+      var data = { state: {} };
+      data.state[CLOUD_KEY] = state;
+      data.state[COMMENTS_CLOUD_KEY] = comments;
+      db.collection('users').doc(uid).set(data, { merge: true });
+    } catch (e) { /* push is best-effort */ }
+  }
   function schedulePush() {
-    if (!user || !db) { pendingPush = true; return; }
     if (pushTimer) clearTimeout(pushTimer);
     pushTimer = setTimeout(push, 1200);
   }
-
-  function push() {
-    if (!user || !db) { pendingPush = true; return; }
-    pushTimer = null;
-    pendingPush = false;
-    var local = readLocal();
-    var json = JSON.stringify(local);
-    if (json === lastPushed) return;
-    lastPushed = json;
-    var update = {};
-    update['state.' + CLOUD_KEY] = local;
-    docRef().set(update, { merge: true }).catch(function () {
-      lastPushed = '';
-    });
-  }
-
-  function startListening() {
-    if (unsub || !user || !db) return;
-    unsub = docRef().onSnapshot(function (snap) {
+  function pull() {
+    if (!firebaseReady || !signedIn || !uid || !db || pullDone) return;
+    pullDone = true;
+    db.collection('users').doc(uid).get().then(function (snap) {
       if (!snap.exists) return;
-      var cloud = cloudToState(snap.data());
-      var local = readLocal();
-      var merged = mergeStates(local, cloud);
-      if (!sameState(merged, local)) {
-        writeLocal(merged);
-        lastPulled = JSON.stringify(merged);
-        if (pulledOnce) location.reload();
+      var data = snap.data() || {};
+      var cloudState = (data.state || {})[CLOUD_KEY];
+      var cloudComments = (data.state || {})[COMMENTS_CLOUD_KEY];
+      var changed = false;
+      if (cloudState) {
+        var merged = mergeState(readLocal(), cloudState);
+        localStorage.setItem(LOCAL_KEY, JSON.stringify(merged));
+        changed = true;
       }
-      pulledOnce = true;
-    }, function () {});
-  }
-
-  function onSignedIn() {
-    signedIn = true;
-    button.textContent = 'Signed in';
-    button.disabled = true;
-    setStatus('signed in \u2014 syncing\u2026');
-    pullOnce().then(function () {
-      setStatus('signed in \u2014 synced');
-      if (pendingPush) schedulePush();
-      startListening();
-    });
-  }
-
-  function onSignedOut() {
-    signedIn = false;
-    user = null;
-    if (unsub) { unsub(); unsub = null; }
-    button.textContent = 'Sign in to sync';
-    button.disabled = false;
-    setStatus('not signed in \u2014 saved on this browser only');
-  }
-
-  button.addEventListener('click', function () {
-    if (signedIn) return;
-    button.disabled = true;
-    setStatus('signing in\u2026');
-    ensureFirebase().then(function () {
-      var provider = new firebase.auth.GoogleAuthProvider();
-      return auth.signInWithPopup(provider);
-    }).then(function () {
-      // onAuthStateChanged below handles the rest.
-    }).catch(function () {
-      button.disabled = false;
-      setStatus('sign-in failed \u2014 saved on this browser only');
-    });
-  });
-
-  // Intercept local writes so every answer the page saves is pushed.
-  Storage.prototype.setItem = function (key, value) {
-    nativeSetItem.call(this, key, value);
-    if (key === LOCAL_KEY) schedulePush();
-  };
-
-  // Start: load Firebase in the background and see if the user is already
-  // signed in (a previous sign-in persists across visits).
-  ensureFirebase().then(function () {
-    auth.onAuthStateChanged(function (u) {
-      if (u) {
-        user = u;
-        onSignedIn();
-      } else {
-        onSignedOut();
+      if (cloudComments) {
+        var mc = mergeComments(readCommentsLocal(), cloudComments);
+        localStorage.setItem(COMMENTS_LOCAL_KEY, JSON.stringify(mc));
+        changed = true;
       }
+      if (changed && window.location && window.location.reload) window.location.reload();
+    }).catch(function () { pullDone = false; });
+  }
+  function signIn() {
+    if (!firebaseReady || !auth) { setBar('Sync: sign-in unavailable — saved on this browser only'); return; }
+    var provider = new firebase.auth.GoogleAuthProvider();
+    auth.signInWithPopup(provider).catch(function () { setBar('Sync: sign-in failed — saved on this browser only'); });
+  }
+  function signOut() {
+    if (auth) auth.signOut();
+  }
+  function init() {
+    document.addEventListener('DOMContentLoaded', function () {
+      if (!syncBar()) {
+        var bar = document.createElement('div');
+        bar.className = 'sync-bar'; bar.id = 'sync-bar';
+        document.body.appendChild(bar);
+      }
+      updateBar();
     });
-  }).catch(function () {
-    setStatus('sync unavailable \u2014 saved on this browser only');
-  });
+    var nativeSetItem = localStorage.setItem.bind(localStorage);
+    localStorage.setItem = function (key, value) {
+      nativeSetItem(key, value);
+      if (key === LOCAL_KEY || key === COMMENTS_LOCAL_KEY) schedulePush();
+    };
+    if (typeof firebase === 'undefined') { setTimeout(init, 300); return; }
+    try {
+      if (!firebase.apps || !firebase.apps.length) firebase.initializeApp(FIREBASE_CONFIG);
+      app = firebase.app(); db = firebase.firestore(); auth = firebase.auth();
+      firebaseReady = true;
+      auth.onAuthStateChanged(function (user) {
+        if (user) { signedIn = true; uid = user.uid; userEmail = user.email || ''; updateBar(); pull(); }
+        else { signedIn = false; uid = null; userEmail = ''; pullDone = false; updateBar(); }
+      });
+      updateBar();
+    } catch (e) { firebaseReady = false; updateBar(); }
+  }
+  init();
 })();
