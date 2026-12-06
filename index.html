@@ -112,7 +112,7 @@ var rowEl=document.createElement('div');rowEl.className='fmt-ot-row';
 var p=document.createElement('p');p.textContent=row.text;rowEl.appendChild(p);
 cols.forEach(function(col){
 var btn=document.createElement('button');btn.type='button';btn.className='choice';btn.textContent=col;
-btn.addEventListener('click',function(){if(s.judged)return;picks[ri]=col;s.picked=picks.slice();save();renderChoices();});
+btn.addEventListener('click',function(){if(s.judged)return;picks[ri]=col;s.picked=picks.slice();save();renderChoices();refresh();});
 rowEl.appendChild(btn);});
 div.insertBefore(rowEl,checkBtn);
 function renderChoices(){
