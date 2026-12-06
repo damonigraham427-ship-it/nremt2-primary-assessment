@@ -66,7 +66,7 @@ function readStored(){try{var raw=localStorage.getItem(KEY);if(!raw)return{quest
 var state=readStored();
 var retry={};
 function betterQuestion(a,b){if(!a)return b;if(!b)return a;if(a.judged&&!b.judged)return a;if(b.judged&&!a.judged)return b;if(a.judged&&b.judged)return a;return a;}
-function save(){try{var stored=readStored();var merged={questions:{},scrollY:state.scrollY};var keys=new Set(Object.keys(stored.questions).concat(Object.keys(state.questions)));keys.forEach(function(k){merged.questions[k]=betterQuestion(stored.questions[k],state.questions[k]);});state.questions=merged.questions;localStorage.setItem(KEY,JSON.stringify(merged));}catch(e){}}
+function save(){try{var stored=readStored();var merged={questions:{},scrollY:state.scrollY};var keys=new Set(Object.keys(stored.questions).concat(Object.keys(state.questions)));keys.forEach(function(k){merged.questions[k]=betterQuestion(state.questions[k],stored.questions[k]);});state.questions=merged.questions;localStorage.setItem(KEY,JSON.stringify(merged));}catch(e){}}
 function writeResult(num,picked,judged,correct,kind){var rec={picked:picked.slice(),judged:judged,correct:correct};if(kind)rec.kind=kind;state.questions[num]=rec;save();}
 function setsEqual(a,b){if(a.length!==b.length)return false;var sa=a.slice().sort().join(',');var sb=b.slice().sort().join(',');return sa===sb;}
 function rState(num){if(!retry[num])retry[num]={picked:[],judged:false,correct:false};return retry[num];}
