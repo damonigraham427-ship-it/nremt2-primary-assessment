@@ -95,7 +95,7 @@ if(/^Labels:\s*/.test(line)){item.labels=line.replace(/^Labels:\s*/,'').split(/\
 if(/^Options:\s*$/.test(line)){mode='options';continue;}
 if(/^Answer order:\s*$/.test(line)){mode='answer';continue;}
 if(/^Point:\s*/.test(line)){item.point=line;mode='point';continue;}
-if(mode==='point'){item.point+=' '+line;continue;}
+if(mode==='point'){continue;}
 if(/^- /.test(line)){var body=line.replace(/^- /,'');if(mode==='options'){item.options.push(body);continue;}var ai=body.lastIndexOf('=>');if(ai>=0){var left=body.slice(0,ai).trim();var right=body.slice(ai+2).trim();if(kind==='ot'||kind==='label')item.rows.push({text:left,answer:right});else item.items.push({text:left,answer:right});}continue;}
 var am=line.match(/^\d+\.\s*(.*)$/);
 if(mode==='answer'&&am){item.answer.push(am[1]);continue;}
@@ -148,7 +148,7 @@ var choices=[];
 lines.slice(choiceStart,endChoices).forEach(function(l){if(/^[A-E]\.\s/.test(l))choices.push(l);else if(choices.length)choices[choices.length-1]+=' '+l;});
 var answerText=answerIndex>=0?lines[answerIndex]:'';
 var correctLetters=answerText.replace(/^Answer:\s*/,'').match(/[A-E]/g)||[];
-var point=pointIndex>=0?lines.slice(pointIndex).join(' '):'';
+var point=pointIndex>=0?lines[pointIndex]:'';
 var multi=correctLetters.length>1;
 count++;
 var num=numMatch?parseInt(numMatch[1],10):count;
